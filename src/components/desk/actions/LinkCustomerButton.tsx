@@ -69,6 +69,11 @@ function LinkDrawer({ ctx, candidate, onDone }: { ctx: DeskActionContext; candid
                     Future messages from {phone} will be matched to {label(candidate)}. The number is added to that
                     customer&apos;s alternate phones.
                 </p>
+                {/* The app login accepts alternate phones (authController → resolveUserByPhone). */}
+                <p className="text-xs text-amber-300">
+                    Whoever holds {phone} will also be able to sign in to this customer&apos;s app account and use the wallet.
+                    Link it only if it is the customer&apos;s own number or a family member&apos;s, never a guard, reception or maid.
+                </p>
                 {error ? <p className="text-red-400">{error}</p> : null}
                 {last !== null ? (
                     <FailureNotice failure={last.failure} onRetry={() => { void retry(last.body); }} onRecordOnly={() => { void retry(last.body); }} />
