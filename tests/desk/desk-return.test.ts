@@ -1,4 +1,9 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppActions } from '@/components/desk/actions/AppActions';
+import type { DeskActionContext, DeskActionPlacement } from '@/lib/desk/action-context';
 import { NEXT_MORNING_FOLLOW_UP_HHMM } from '@/lib/desk/constants';
 import { ticketActionBody } from '@/lib/desk/contracts';
 import {
@@ -276,5 +281,41 @@ describe('recordAndReturn', () => {
         await expect(run()).resolves.toBeUndefined();
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(router.replace).not.toHaveBeenCalled();
+    });
+});
+
+describe('AppActions offers', () => {
+    const SUBSCRIPTION = { at: 'subscription', subscription: { order_id: 27486, subscription_type: 3 } } as unknown as DeskActionPlacement;
+    const html = (placement: DeskActionPlacement, kind: string, money: boolean, userId: number | null = 501): string => {
+        const ctx = {
+            ticket: { id: T, conversation_id: 'c1', customer_phone: '919900000000', integrated_number: null },
+            detail: { conversation: null }, category: null, seenInboundAt: S, me: { money }, onRecorded: () => undefined,
+            snapshot: { match: { kind }, profile: userId === null ? null : { user_id: userId } },
+        } as unknown as DeskActionContext;
+        const slot = createElement(AppActions, { ctx, placement });
+        return renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, slot));
+    };
+    const href = (value: string) => `href="${value.replaceAll('&', '&amp;')}"`;
+
+    it('A1 a matched customer gets both order links with the ticket and the seen token', () => {
+        expect(html({ at: 'bar' }, 'exact', true)).toContain(href(deskPageHref({ page: 'new_order', userId: 501 }, T, S)));
+        expect(html(SUBSCRIPTION, 'exact', true)).toContain(href(deskPageHref({ page: 'edit_order', orderId: 27486 }, T, S)));
+    });
+    it('A2 a staff match is never offered an order action', () => {
+        expect(html({ at: 'bar' }, 'staff', true)).not.toMatch(/New app order|\/orders\//);
+        expect(html(SUBSCRIPTION, 'staff', true)).toBe('');
+    });
+    it('A3 money:false keeps only the app link', () => {
+        expect(html({ at: 'bar' }, 'exact', false)).not.toMatch(/New app order|\/orders\//);
+        expect(html({ at: 'bar' }, 'exact', false)).toContain('App link');
+        expect(html(SUBSCRIPTION, 'exact', false)).toBe('');
+    });
+    it('A4 no customer yet: the new-order chip has no link', () => {
+        const bar = html({ at: 'bar' }, 'none', true, null);
+        expect(bar).toContain('Pick or link the customer first');
+        expect(bar).not.toContain('/orders/');
+    });
+    it('A5 renders nothing at the placements of other units', () => {
+        expect(html({ at: 'match' }, 'exact', true)).toBe('');
     });
 });

@@ -1,14 +1,64 @@
 'use client';
 
-// STUB written by P3d. Unit P4c replaces the body; the signature stays.
-// Placements: 'bar' (new app order, app link), 'subscription' (edit). Always mounted: the app link
-// (app_link_sent) is the one action a caller with money:false may record, so P4c hides the others itself.
-// Dialogs: inside ActionDrawer only (portal); never Modal / RefundModal / ConfirmDialog directly in the pane.
+// New app order, edit subscription, app link. The first two open the existing order pages with ?desk_ticket=…;
+// the page records the action on save and comes back to Desk (lib/desk/desk-return.ts). `offerOrders` is false for
+// money:false callers and for a staff number; the app link is the one action a money:false caller may record.
 
+import Link from 'next/link';
+import { Pencil, ShoppingCart } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { DeskActionSlotProps } from '@/lib/desk/action-context';
+import type { DeskActionContext, DeskActionSlotProps } from '@/lib/desk/action-context';
+import { deskPageHref } from '@/lib/desk/desk-return';
+import { isStaffMatch } from '@/lib/desk/ops-actions';
+import type { SnapshotSubscription } from '@/lib/desk/types';
+import { AppLinkButton } from './AppLinkButton';
 
-export function AppActions(props: DeskActionSlotProps): ReactNode {
-    void props;
+const SUBSCRIPTION_TYPE_LABEL: Record<SnapshotSubscription['subscription_type'], string> = {
+    1: 'One Time', 2: 'Custom', 3: 'Daily', 4: 'Alternative',
+};
+const CHIP = 'inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-200';
+
+function NewAppOrderLink({ ctx }: { ctx: DeskActionContext }) {
+    const userId = ctx.snapshot.profile?.user_id ?? null;
+    if (userId === null) {
+        return (
+            <span className={`${CHIP} cursor-not-allowed opacity-50`} title="Pick or link the customer first">
+                <ShoppingCart className="h-3.5 w-3.5" /> New app order
+            </span>
+        );
+    }
+    return (
+        <Link href={deskPageHref({ page: 'new_order', userId }, ctx.ticket.id, ctx.seenInboundAt)}
+            className={`${CHIP} hover:bg-slate-700`}
+            title="Opens the order form; saving it records the order on this ticket and brings you back">
+            <ShoppingCart className="h-3.5 w-3.5" /> New app order
+        </Link>
+    );
+}
+
+function EditSubscriptionLink({ ctx, subscription }: { ctx: DeskActionContext; subscription: SnapshotSubscription }) {
+    const label = SUBSCRIPTION_TYPE_LABEL[subscription.subscription_type];
+    return (
+        <Link href={deskPageHref({ page: 'edit_order', orderId: subscription.order_id }, ctx.ticket.id, ctx.seenInboundAt)}
+            className="inline-flex items-center gap-1 text-xs text-purple-300 hover:underline"
+            title={`Edit the ${label} order #${subscription.order_id}; saving it records the change on this ticket`}>
+            <Pencil className="h-3 w-3" /> Edit
+        </Link>
+    );
+}
+
+export function AppActions({ ctx, placement }: DeskActionSlotProps): ReactNode {
+    const offerOrders = ctx.me.money && !isStaffMatch(ctx.snapshot);
+    if (placement.at === 'bar') {
+        return (
+            <>
+                {offerOrders ? <NewAppOrderLink ctx={ctx} /> : null}
+                <AppLinkButton ctx={ctx} />
+            </>
+        );
+    }
+    if (placement.at === 'subscription' && offerOrders) {
+        return <EditSubscriptionLink ctx={ctx} subscription={placement.subscription} />;
+    }
     return null;
 }
