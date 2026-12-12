@@ -46,7 +46,8 @@ const orderSchema = z.object({
     status: z.number(),
     order_status: z.number(),
     order_type: z.number().min(1),
-    address_id: z.number().optional(),
+    // The select's empty choice arrives as NaN, so it is refused with this message.
+    address_id: z.number('Select an address').optional(),
 });
 
 type OrderFormData = z.infer<typeof orderSchema>;
@@ -613,7 +614,7 @@ export default function CreateOrderPage() {
                             </select>
                         </FormField>
                         {selectedUserId > 0 && addresses.length > 0 && (
-                            <FormField label="Address" className={fieldText}>
+                            <FormField label="Address" error={errors.address_id} className={fieldText}>
                                 <select {...register('address_id', { valueAsNumber: true })} className={selectClassName}>
                                     <option value="">Select address</option>
                                     {addresses.map((a) => (
