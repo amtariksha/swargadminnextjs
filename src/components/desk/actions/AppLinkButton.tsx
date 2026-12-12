@@ -2,7 +2,8 @@
 
 // Sends the customer-app link as a WhatsApp message (chat/send), then records app_link_sent: the ticket goes on
 // hold. chat/send answers 200 for a provider failure too, so only readChatSendResult decides what was sent. When
-// the send worked but the record did not, `pending` keeps the body and "Record again" re-posts it unchanged.
+// the send worked but the record did not, `pending` keeps the body and "Record again" re-posts it unchanged; closing
+// then asks first, because the next open starts a new message.
 
 import { useState, type ReactNode } from 'react';
 import { Smartphone } from 'lucide-react';
@@ -14,6 +15,7 @@ import { describeDeskError } from '@/lib/desk/desk-query';
 import { buildAppLinkBody, pickAppLinkReply, readChatSendResult, type AppLinkBody } from '@/lib/desk/desk-return';
 import { wfetch } from '@/lib/whatsapp/wfetch';
 import { ActionDrawer } from './ActionDrawer';
+import { CloseGuardDialog, useCloseGuard } from './OpsRecord';
 
 type Phase = 'idle' | 'sending' | 'recording';
 
@@ -46,6 +48,7 @@ export function AppLinkButton({ ctx }: { ctx: DeskActionContext }): ReactNode {
     const [phase, setPhase] = useState<Phase>('idle');
     const [pending, setPending] = useState<AppLinkBody | null>(null);
     const action = useTicketAction(ctx.ticket.id);
+    const guard = useCloseGuard(null, () => setOpen(false), pending !== null);
 
     const { conversation } = ctx.detail;
     const phone = conversation?.contact.phone ?? ctx.ticket.customer_phone;
@@ -121,13 +124,19 @@ export function AppLinkButton({ ctx }: { ctx: DeskActionContext }): ReactNode {
         await record(body);
     };
 
+    // This button stays mounted after a close, so the guard must be reset too.
+    const closeAnyway = () => {
+        guard.cancel();
+        setOpen(false);
+    };
+
     const busy = phase !== 'idle';
     return (
         <>
             <button type="button" onClick={start} className={TRIGGER}>
                 <Smartphone className="h-3.5 w-3.5" /> App link
             </button>
-            <ActionDrawer title="Send the app link" open={open} onClose={() => setOpen(false)} closable={!busy}>
+            <ActionDrawer title="Send the app link" open={open} onClose={guard.requestClose} closable={!busy && !guard.confirming} suspended={guard.confirming}>
                 <div className="space-y-3 text-sm text-slate-300">
                     <p>Sends this WhatsApp message to the customer and puts the ticket on hold for {APP_LINK_FOLLOW_UP_DAYS} days.</p>
                     <textarea
@@ -142,7 +151,7 @@ export function AppLinkButton({ ctx }: { ctx: DeskActionContext }): ReactNode {
                     {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
                     {error ? <p className="text-sm text-red-400">{error}</p> : null}
                     <div className="flex gap-2">
-                        <button type="button" disabled={busy} onClick={() => setOpen(false)}
+                        <button type="button" disabled={busy} onClick={guard.requestClose}
                             className="flex-1 rounded-xl bg-slate-800 px-3 py-2 disabled:opacity-50">
                             Cancel
                         </button>
@@ -153,6 +162,8 @@ export function AppLinkButton({ ctx }: { ctx: DeskActionContext }): ReactNode {
                         </button>
                     </div>
                 </div>
+                <CloseGuardDialog guard={guard} onDone={closeAnyway}
+                    message="The link was sent to the customer but this is not on the ticket. Sending it again later sends a second message. Close anyway?" />
             </ActionDrawer>
         </>
     );
