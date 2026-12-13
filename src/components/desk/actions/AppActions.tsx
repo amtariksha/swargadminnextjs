@@ -5,11 +5,13 @@
 // money:false callers and for a staff number; the app link is the one action a money:false caller may record.
 
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import { Pencil, ShoppingCart } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { DeskActionContext, DeskActionSlotProps } from '@/lib/desk/action-context';
 import { deskPageHref } from '@/lib/desk/desk-return';
 import { isStaffMatch } from '@/lib/desk/ops-actions';
+import { snapshotKeys } from '@/lib/desk/snapshot-client';
 import type { SnapshotSubscription } from '@/lib/desk/types';
 import { AppLinkButton } from './AppLinkButton';
 
@@ -18,7 +20,17 @@ const SUBSCRIPTION_TYPE_LABEL: Record<SnapshotSubscription['subscription_type'],
 };
 const CHIP = 'inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-200';
 
+/**
+ * The order page saves outside the pane, so nothing refreshes the pane afterwards: without this, coming back
+ * within SNAPSHOT_STALE_MS shows the customer as they were before the order or edit, which invites doing it twice.
+ */
+function useExpireSnapshot(): () => void {
+    const queryClient = useQueryClient();
+    return () => { void queryClient.invalidateQueries({ queryKey: snapshotKeys.all(), refetchType: 'none' }); };
+}
+
 function NewAppOrderLink({ ctx }: { ctx: DeskActionContext }) {
+    const expireSnapshot = useExpireSnapshot();
     const userId = ctx.snapshot.profile?.user_id ?? null;
     if (userId === null) {
         return (
@@ -29,6 +41,7 @@ function NewAppOrderLink({ ctx }: { ctx: DeskActionContext }) {
     }
     return (
         <Link href={deskPageHref({ page: 'new_order', userId }, ctx.ticket.id, ctx.seenInboundAt)}
+            onClick={expireSnapshot}
             className={`${CHIP} hover:bg-slate-700`}
             title="Opens the order form; saving it records the order on this ticket and brings you back">
             <ShoppingCart className="h-3.5 w-3.5" /> New app order
@@ -37,9 +50,11 @@ function NewAppOrderLink({ ctx }: { ctx: DeskActionContext }) {
 }
 
 function EditSubscriptionLink({ ctx, subscription }: { ctx: DeskActionContext; subscription: SnapshotSubscription }) {
+    const expireSnapshot = useExpireSnapshot();
     const label = SUBSCRIPTION_TYPE_LABEL[subscription.subscription_type];
     return (
         <Link href={deskPageHref({ page: 'edit_order', orderId: subscription.order_id }, ctx.ticket.id, ctx.seenInboundAt)}
+            onClick={expireSnapshot}
             className="inline-flex items-center gap-1 text-xs text-purple-300 hover:underline"
             title={`Edit the ${label} order #${subscription.order_id}; saving it records the change on this ticket`}>
             <Pencil className="h-3 w-3" /> Edit
