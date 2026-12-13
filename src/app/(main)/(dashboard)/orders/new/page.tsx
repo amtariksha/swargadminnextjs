@@ -111,7 +111,14 @@ export default function CreateOrderPage() {
     const qty = watch('qty');
     const subscriptionType = watch('subscription_type');
 
-    const { data: addresses = [] } = useUserAddresses(selectedUserId || undefined);
+    const {
+        data: savedAddresses, isFetching: addressesLoading, isError: addressesFailed,
+    } = useUserAddresses(selectedUserId || undefined);
+    // The hook also returns soft-deleted addresses; an order can't use those.
+    const addresses = useMemo(
+        () => (savedAddresses ?? []).filter((a) => !a.is_deleted),
+        [savedAddresses],
+    );
 
     // B2B status of the selected customer. A B2B customer (kind='shop' drop
     // point) routes to the truck and is GST-invoiced — never assigned a
@@ -256,6 +263,30 @@ export default function CreateOrderPage() {
                 toast.error("Couldn't confirm whether this customer is a B2B shop. Reload and try again.");
                 return;
             }
+
+            // Every order needs an address, B2B shops included
+            // (orders.address_id is NOT NULL). Checked before the debit below,
+            // or the wallet is charged for an order that can't be created.
+            if (addressesLoading) {
+                toast.info("Loading this customer's addresses — try again in a moment.");
+                return;
+            }
+            // No list and no error = the fetch never ran (browser offline).
+            if (addressesFailed || !savedAddresses) {
+                toast.error("Couldn't load this customer's addresses. Reload and try again.");
+                return;
+            }
+            if (addresses.length === 0) {
+                toast.error("This customer has no saved address. Add one in the Addresses tab of the customer's page, then reload this page.");
+                return;
+            }
+            // Also catches the previous customer's address: the form keeps
+            // address_id when the operator presses Change and picks another.
+            if (!addresses.some((a) => a.id === data.address_id)) {
+                toast.error('Select an address');
+                return;
+            }
+
             // Re-derived at submit so a stale form value can never slip through.
             const orderType = orderTypeFor(isB2bCustomer, isSubscriptionProduct);
 
