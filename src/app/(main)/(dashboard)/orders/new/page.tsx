@@ -287,6 +287,15 @@ export default function CreateOrderPage() {
                 return;
             }
 
+            // Variations (migration 030): for a variable product the
+            // operator MUST pick a variant. The backend would otherwise
+            // auto-resolve to the default variant, which is rarely what
+            // the operator intends on a hand-entered order. Also before the debit.
+            if (isVariableProduct && !selectedVariantId) {
+                toast.error('Select a variant for this variable product.');
+                return;
+            }
+
             // Re-derived at submit so a stale form value can never slip through.
             const orderType = orderTypeFor(isB2bCustomer, isSubscriptionProduct);
 
@@ -335,14 +344,6 @@ export default function CreateOrderPage() {
             const weeklyEntries = Object.entries(weeklyQty)
                 .map(([dc, q]) => ({ dayCode: Number(dc), qty: q }))
                 .sort((a, b) => a.dayCode - b.dayCode);
-            // Variations (migration 030): for a variable product the
-            // operator MUST pick a variant. The backend would otherwise
-            // auto-resolve to the default variant, which is rarely what
-            // the operator intends on a hand-entered order.
-            if (isVariableProduct && !selectedVariantId) {
-                toast.error('Select a variant for this variable product.');
-                return;
-            }
 
             // end_date only applies to recurring subscriptions (2/3/4).
             // For one-time orders (subscription_type==1) it's dropped so the

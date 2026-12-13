@@ -23,6 +23,7 @@ const page = vi.hoisted(() => ({
     errors: null as Record<string, unknown> | null,
     addresses: {} as { data?: Record<string, unknown>[]; isFetching: boolean; isError: boolean },
     isB2b: false,
+    sizes: [] as Record<string, unknown>[],
     // What the page handed to react-hook-form.
     resolver: undefined as unknown,
     addressOptions: undefined as unknown,
@@ -71,12 +72,13 @@ vi.mock('@/hooks/useData', () => ({
     useProducts: () => ({ data: [
         { id: 7, title: 'A2 Milk', price: 64, tax: 0, subscription: 1 },
         { id: 9, title: 'Full Moon Ghee', price: 900, tax: 0, subscription: 0 },
+        { id: 11, title: 'A2 Paneer', price: 300, tax: 0, subscription: 0, product_type: 'variable' },
     ] }),
     useDrivers: () => ({ data: [] }),
     useAddTransaction: () => ({ mutateAsync: page.debitWallet }),
     useUserAddresses: () => page.addresses,
 }));
-vi.mock('@/hooks/useVariations', () => ({ useVariants: () => ({ data: [] }) }));
+vi.mock('@/hooks/useVariations', () => ({ useVariants: () => ({ data: page.sizes }) }));
 vi.mock('@/hooks/useOrders', () => {
     const idle = () => ({ mutateAsync: vi.fn(), isPending: false });
     return {
@@ -98,6 +100,10 @@ const NEW_VALUES = { user_id: 501, product_id: 7, qty: 1, start_date: '2026-12-1
 // A one-time product for a home customer with enough balance: Pay Now, so the
 // wallet is debited unless something refuses the order first.
 const PAY_NOW_VALUES = { ...NEW_VALUES, product_id: 9, subscription_type: 1 };
+
+/** The same, for a product sold in sizes. */
+const SIZED_VALUES = { ...PAY_NOW_VALUES, product_id: 11, address_id: 88 };
+const SIZE_500G = { id: 5, slug: '500g', is_active: 1, regular_price: 450 };
 
 const HOME = { id: 88, user_id: 501, flat_no: 'B-204', apartment_name: 'Green Heights', is_deleted: 0 };
 const DELETED = { id: 77, user_id: 501, flat_no: 'A-101', apartment_name: 'Old Towers', is_deleted: 1 };
@@ -132,6 +138,7 @@ beforeEach(() => {
     page.errors = null;
     page.addresses = loaded(HOME);
     page.isB2b = false;
+    page.sizes = [];
     page.updateOrder.mockReset();
     page.debitWallet.mockReset().mockResolvedValue({ id: 900 });
     page.createOrder.mockReset().mockResolvedValue({ id: 27500 });
@@ -257,6 +264,26 @@ describe('new order page', () => {
         const { error } = await submitNewOrder(values);
         expect(error).toEqual([expect.stringContaining('no saved address')]);
         expectNothingCharged();
+    });
+
+    // The size box stays empty while the sizes load and when none is active.
+    it.each([
+        ['no size is listed', []],
+        ['no size is active', [{ ...SIZE_500G, is_active: 0 }]],
+    ])('refuses before any debit when a sized product has no size picked and %s', async (_case, sizes) => {
+        page.sizes = sizes;
+        const { error } = await submitNewOrder(SIZED_VALUES);
+        expect(error).toEqual(['Select a variant for this variable product.']);
+        expectNothingCharged();
+    });
+
+    it('charges for the picked size and then creates the order with it', async () => {
+        page.sizes = [SIZE_500G];
+        expect(await submitNewOrder({ ...SIZED_VALUES, variant_id: 5 })).toEqual({ error: [], info: [] });
+        expect(page.debitWallet).toHaveBeenCalledTimes(1);
+        expect(page.debitWallet.mock.calls[0][0]).toMatchObject({ user_id: 501, amount: 450 });
+        expect(page.createOrder).toHaveBeenCalledTimes(1);
+        expect(page.createOrder.mock.calls[0][0]).toMatchObject({ product_id: 11, variant_id: 5, price: 450, trasation_id: 900 });
     });
 
     it('leaves deleted addresses out of the dropdown', () => {
