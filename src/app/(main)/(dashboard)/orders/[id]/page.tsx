@@ -384,9 +384,11 @@ export default function OrderDetailPage() {
                         </FormField>
                     )}
                     {addresses.length > 0 && (
-                        <FormField label="Address" className={fieldText}>
-                            <select {...register('address_id', { valueAsNumber: true })} className={selectClassName}>
-                                <option value="">Select address</option>
+                        <FormField label="Address" error={errors.address_id} className={fieldText}>
+                            {/* Empty = no address. Not valueAsNumber: it turns '' into NaN, which zod rejects. */}
+                            <select {...register('address_id', { setValueAs: (v) => (v === '' || v == null ? undefined : Number(v)) })} className={selectClassName}>
+                                {/* Sending no address_id keeps the stored one, so only offer this when there is none. */}
+                                {!orderData.address_id && <option value="">Select address</option>}
                                 {addresses.map((a) => (
                                     <option key={a.id} value={a.id}>{[a.flat_no, a.apartment_name, a.area, a.city, a.pincode].filter(Boolean).join(', ')}</option>
                                 ))}

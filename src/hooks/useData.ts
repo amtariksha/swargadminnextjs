@@ -1186,10 +1186,10 @@ export function useAddAddress() {
         mutationFn: async (data: Record<string, unknown>) => {
             return POST('/add_address', data);
         },
-        onSuccess: (_data, variables) => {
-            if (variables.user_id) {
-                queryClient.invalidateQueries({ queryKey: ['user-addresses', variables.user_id] });
-            }
+        onSuccess: () => {
+            // Every list, not one id: pages cache under '501' or 501, and a
+            // key with the other type doesn't match.
+            queryClient.invalidateQueries({ queryKey: ['user-addresses'] });
         },
     });
 }
@@ -1200,10 +1200,8 @@ export function useUpdateAddress() {
         mutationFn: async (data: Record<string, unknown>) => {
             return POST('/update_user_address', data);
         },
-        onSuccess: (_data, variables) => {
-            if (variables.user_id) {
-                queryClient.invalidateQueries({ queryKey: ['user-addresses', variables.user_id] });
-            }
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['user-addresses'] });
         },
     });
 }
