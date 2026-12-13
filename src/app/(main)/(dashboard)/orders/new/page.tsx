@@ -14,6 +14,7 @@ import type { Variant } from '@/lib/types/variations';
 import FormField, { inputClassName, selectClassName, dateInputClassName, numericInputClassName, shortSelectClassName, numericFieldMaxWidth, fieldNumber, fieldDate, fieldSelect, fieldText } from '@/components/FormField';
 import { ArrowLeft, Save, Search } from 'lucide-react';
 import { toast } from 'sonner';
+import { buildAppOrderBody, readDeskReturn, recordAndReturn } from '@/lib/desk/desk-return';
 import { sizeSellingPrice } from '@/lib/variantPrice';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -400,6 +401,18 @@ export default function CreateOrderPage() {
                     ? 'Order created and driver assigned'
                     : 'Order created successfully',
             );
+            // Opened from a Desk ticket (?desk_ticket=…): record the order there and go back to Desk.
+            const deskReturn = readDeskReturn();
+            if (deskReturn) {
+                await recordAndReturn(deskReturn, buildAppOrderBody(deskReturn, {
+                    orderId: newOrderId,
+                    productId: data.product_id,
+                    subscriptionType: data.subscription_type,
+                    startDate: data.start_date,
+                    orderAmount,
+                }), router);
+                return;
+            }
             router.push('/orders');
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Failed to create order');

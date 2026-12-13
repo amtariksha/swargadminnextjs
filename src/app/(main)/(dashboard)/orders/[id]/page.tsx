@@ -20,6 +20,7 @@ import { toast } from 'sonner';
 
 import { formatApiDate } from '@/lib/dateUtils';
 import { parseWeeklyDays } from '@/lib/weeklyDays';
+import { buildSubscriptionBody, readDeskReturn, recordAndReturn } from '@/lib/desk/desk-return';
 const ORDER_TYPE_LABELS: Record<number, string> = { 1: 'Prepaid', 2: 'Postpaid', 3: 'Pay Now', 4: 'Pay Later' };
 const SUB_TYPE_LABELS: Record<number, string> = { 1: 'One Time', 2: 'Custom', 3: 'Daily', 4: 'Alternative Days' };
 const DAY_LABELS = ['M', 'T', 'W', 'TH', 'F', 'S', 'SU'];
@@ -135,6 +136,15 @@ export default function OrderDetailPage() {
             }
             await updateOrder.mutateAsync(payload);
             toast.success('Order updated');
+            // Opened from a Desk ticket (?desk_ticket=…): record the change there and go back to Desk.
+            const deskReturn = readDeskReturn();
+            if (deskReturn) {
+                await recordAndReturn(deskReturn, buildSubscriptionBody(deskReturn, {
+                    orderId: id,
+                    before: orderData,
+                    payload,
+                }), router);
+            }
         } catch (error) { toast.error(error instanceof Error ? error.message : 'Failed to update order'); }
     };
 
